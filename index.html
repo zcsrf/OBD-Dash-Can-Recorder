@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OBD-Dash CAN recorder</title>
+<meta name="theme-color" content="#101418">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>CAN recorder</h1>
+  <p id="status" role="status">Not connected</p>
+</header>
+
+<main>
+  <section id="controls" aria-label="Recording">
+    <div class="buttons">
+      <button id="connect" class="main">Connect</button>
+      <button id="record" class="main record" hidden>Record</button>
+      <button id="disconnect" hidden>Disconnect</button>
+    </div>
+    <button id="other" class="link" hidden></button>
+    <p id="error" role="alert" hidden></p>
+    <dl id="numbers" hidden>
+      <div><dt>Recording</dt><dd id="time">–</dd></div>
+      <div><dt>Messages</dt><dd id="count">0</dd></div>
+      <div><dt>Per second</dt><dd id="rate">0</dd></div>
+      <div id="lostBox"><dt>Lost</dt><dd id="lost">0</dd></div>
+    </dl>
+  </section>
+
+  <section id="events" hidden aria-labelledby="eventsTitle">
+    <h2 id="eventsTitle">What is happening now?</h2>
+    <p id="lastEvent">Tap when you do something. It is saved in the recording with its time.</p>
+    <div id="eventButtons" class="grid"></div>
+    <form id="ownEvent">
+      <input id="ownText" maxlength="60" placeholder="Something else" aria-label="Something else" autocomplete="off">
+      <button>Add</button>
+    </form>
+  </section>
+
+  <section id="live" hidden aria-labelledby="liveTitle">
+    <h2 id="liveTitle">Live values</h2>
+    <div class="filters">
+      <input id="search" type="search" placeholder="Search name, value or ID" aria-label="Search name, value or ID">
+      <label><input id="changing" type="checkbox"> Changed in the last 10 s</label>
+    </div>
+    <p id="shown"></p>
+    <ul id="messages"></ul>
+  </section>
+
+  <section aria-labelledby="savedTitle">
+    <h2 id="savedTitle">Recordings on this device</h2>
+    <p id="noRecordings">No recordings yet.</p>
+    <ul id="recordings"></ul>
+    <label class="file">Play a CSV file<input id="file" type="file" accept=".csv,text/csv,text/plain"></label>
+  </section>
+
+  <details>
+    <summary>Before you start</summary>
+    <ul>
+      <li>If the board gets 5 V from the car, don't connect USB at the same time without a diode: it can damage the board or this device.</li>
+      <li>Keep this page open and in front while recording. The screen stays on by itself.</li>
+      <li>Tap Disconnect before you switch off the car. The GPS board doesn't save its data while it sends the CAN log.</li>
+      <li>Download the recordings you want to keep. Clearing the browser data deletes them.</li>
+    </ul>
+  </details>
+</main>
+<script src="signals.js"></script>
+<script src="can.js"></script>
+<script src="usb.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
