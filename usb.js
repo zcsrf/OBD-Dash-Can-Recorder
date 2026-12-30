@@ -1,7 +1,8 @@
 // usb.js - the USB connection to the board, in two ways:
 //   serial: Web Serial, for a Chromebook or computer. Also in Chrome on Android since version 148
 //   usb:    WebUSB, for Android. Not on a Chromebook, where the system keeps the serial port for itself
-// Both give the same object: { send(text), close() }, and call onText(text) and onClosed(error).
+// Both give the same object: { send(text), close(), about }, and call onText(text) and onClosed(error).
+// `about` says how the connection was made, for the error message.
 'use strict';
 
 const BOARD_IDS = [0x303A, 0x2886]; // Espressif, Seeed
@@ -30,6 +31,9 @@ const USB = {
 
 async function openSerial(port, onText, onClosed) {
     await port.open({ baudRate: 115200, bufferSize: 65536 });
+    // DTR and RTS on together, as a serial monitor does. RTS alone would restart the board.
+    let about = 'serial';
+    await port.setSignals({ dataTerminalReady: true, requestToSend: true }).catch(e => { about += `, no DTR: ${e.message}`; });
     const decoder = new TextDecoder();
     let reader, closing = false;
     const reading = (async () => {
@@ -56,6 +60,7 @@ async function openSerial(port, onText, onClosed) {
         if (!closing) onClosed(error);
     })();
     return {
+        about,
         async send(text) {
             const writer = port.writable.getWriter();
             try { await writer.write(new TextEncoder().encode(text)); } finally { writer.releaseLock(); }
@@ -77,7 +82,18 @@ async function openUsb(device, onText, onClosed) {
         const data = part(10);
         if (!data) throw new Error('This USB device has no serial port.');
         const control = part(2);
-        if (control) await device.claimInterface(control.interfaceNumber).catch(() => {}); // not needed for the data
+        let about = 'USB';
+        try {
+            // What a computer does when it opens the port: 115200 baud 8N1, then DTR and RTS on together.
+            // RTS alone would restart the board.
+            await device.claimInterface(control.interfaceNumber);
+            const request = (request, value, bytes) => device.controlTransferOut(
+                { requestType: 'class', recipient: 'interface', request, value, index: control.interfaceNumber }, bytes);
+            await request(0x20, 0, new Uint8Array([0x00, 0xC2, 0x01, 0x00, 0, 0, 8]));
+            await request(0x22, 3);
+        } catch (e) {
+            about += `, no DTR: ${e.message}`; // it may work without
+        }
         await device.claimInterface(data.interfaceNumber);
         const end = direction => data.alternates[0].endpoints.find(e => e.direction === direction && e.type === 'bulk').endpointNumber;
         const from = end('in'), to = end('out');
@@ -104,7 +120,11 @@ async function openUsb(device, onText, onClosed) {
             }
         })();
         return {
-            async send(text) { await device.transferOut(to, new TextEncoder().encode(text)); },
+            about,
+            async send(text) {
+                const result = await device.transferOut(to, new TextEncoder().encode(text));
+                if (result.status !== 'ok') throw new Error(`the board refused the data (${result.status})`);
+            },
             async close() { closing = true; await device.close().catch(() => {}); },
         };
     } catch (e) {

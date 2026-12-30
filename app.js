@@ -5,6 +5,7 @@ const EVENTS = ['Engine start', 'Engine off', 'Lights on', 'Lights off', 'Left i
     'Boot', 'Reverse gear', 'Steering wheel button', 'Corner left', 'Corner right', 'Firm braking', 'Accelerating',
     'Cruise control', 'Coasting in gear'];
 const RECONNECT_S = 60;
+const ANSWER_MS = 20000; // the board can be starting, or busy saving
 
 const $ = id => document.getElementById(id);
 let link = null;        // the open connection, or a file that is playing
@@ -47,12 +48,13 @@ const idText = id => '0x' + id.toString(16).toUpperCase().padStart(3, '0');
 
 // ── Received lines ──────────────────────────────────────────────
 function resetLive() {
-    live = { rest: '', count: 0, number: null, lost: 0, boardMs: null, at: 0, second: { at: performance.now(), count: 0 } };
+    live = { bytes: 0, rest: '', count: 0, number: null, lost: 0, boardMs: null, at: 0, second: { at: performance.now(), count: 0 } };
     messages.clear();
     $('messages').replaceChildren();
 }
 
 function onText(text) {
+    live.bytes += text.length;
     const lines = (live.rest + text).split('\n');
     live.rest = lines.pop();
     for (const line of lines) onLine(line.replace(/\r$/, ''));
@@ -304,13 +306,13 @@ async function rawLogOn() {
         answer = null;
         restarted = false;
         await link.send('r');
-        // Up to 10 s: the board can be busy saving. Don't send r again without an answer, that could turn it off
+        // Don't send r again without an answer, that could turn it off
         const done = () => answer || receiving() || lostLink;
-        await until(() => done() || restarted, 10000);
+        await until(() => done() || restarted, ANSWER_MS);
         if (restarted) await until(done, 3000); // it may have missed the key
         check();
         if (receiving() || answer === 'raw') return;
-        if (!answer && !restarted) throw new Error('the board does not answer. Does it have the firmware of OBD-Dash-Can-Source?');
+        if (!answer && !restarted) throw new Error(`the board does not answer. Received: ${live.bytes} characters (${link.about})`);
     }
     throw new Error('the board did not start its raw log');
 }
